@@ -26,10 +26,10 @@ So, for a shared file:
 - **It must still work inside Kaiacord**, where `discord` is the real library and the bot,
   Ollama and the voice thread are running. Kaiacord's rules for this code apply here
   unchanged: read `docs/kaiacord/CLAUDE.md` (a read-only copy, refreshed by `sync.py pull`):
-  §7 "Music Engine" up to "`!music records`" (the browser runs headed, patterns are
-  applied by clicking a real button, PULSE_SINK only in Chromium's environment, a track is
-  arranged not accumulated, levels are measured — each rule learned from silence), §9 (logging,
-  telemetry that lies, check the payload), §11 (working practice).
+  §7 "Strudel sets" and "The voice thread" (the browser runs headed, patterns are applied by
+  clicking a real button, PULSE_SINK only in Chromium's environment, a track is arranged not
+  accumulated, levels are measured — each rule learned from silence), §9 (logging, check the
+  payload), §11 (working practice).
 - **Kaia's mood** is `utils/core/kaia_art_intent.py` here, a standalone stand-in for the
   two functions the music reads (`mood`, `feeling_word`). In Kaiacord the same path is her
   live mood engine and her art; don't add it to `sync.json`.
