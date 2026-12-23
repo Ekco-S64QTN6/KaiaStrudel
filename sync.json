@@ -41,6 +41,7 @@
  ],
  "exclude": [],
  "reference": {
-  "CLAUDE.md": "docs/kaiacord/CLAUDE.md"
+  "CLAUDE.md": "docs/kaiacord/CLAUDE.md",
+  "docs/03-architecture/strudel-sets.md": "docs/kaiacord/strudel-sets.md"
  }
 }
