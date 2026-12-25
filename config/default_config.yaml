@@ -50,7 +50,7 @@ music:
   # `!music records`: the local record library, a dj_catalog.json listing each
   # file with its BPM, Camelot key and genre (written by the library analysis,
   # outside this repo). Empty switches records off. Example:
-  #   library_catalog: "~/Music/music/dj_catalog.json"
+  #   library_catalog: "~/Music/dj_catalog.json"
   library_catalog: ""
   # Beats from the incoming record's first downbeat to the outgoing record gone;
   # the bass swaps halfway. The booth offers 32, 64 and 256 (EPIC: a minute of
