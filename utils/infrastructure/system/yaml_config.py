@@ -20,7 +20,12 @@ ROOT = Path(__file__).resolve().parents[3]
 def _read(path: Path) -> dict:
     if not path.is_file():
         return {}
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Could not read {path}: {exc}") from exc
+    if data is None:
+        return {}
     if not isinstance(data, dict):
         raise ValueError(f"{path} must hold a mapping at the top level")
     return data

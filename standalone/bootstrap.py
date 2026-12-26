@@ -13,6 +13,7 @@ import os
 import sys
 from pathlib import Path
 
+INVOCATION_DIR = Path.cwd()
 ROOT = Path(__file__).resolve().parents[1]
 NAME = ROOT.name.lower() or "kaia"
 

@@ -18,12 +18,4 @@ SHARED = [p for p in json.loads((ROOT / "sync.json").read_text())["shared"]
 
 @pytest.mark.parametrize("path", SHARED)
 def test_a_shared_module_imports_here(path):
-    # Failed outside the except block: conftest turns a missing module, even as
-    # the context of another exception, into a Kaiacord-only skip.
-    error = None
-    try:
-        importlib.import_module(path[:-3].replace("/", ".").removesuffix(".__init__"))
-    except ImportError as e:
-        error = str(e)
-    if error:
-        pytest.fail(f"{path} does not import here: {error} (share the module it needs, or import it lazily)")
+    importlib.import_module(path[:-3].replace("/", ".").removesuffix(".__init__"))

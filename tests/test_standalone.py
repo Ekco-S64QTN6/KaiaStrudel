@@ -109,3 +109,56 @@ def test_the_speaker_plays_a_source_to_a_wav_at_real_time(tmp_path):
     with wave.open(str(tmp_path / "out.wav")) as w:
         assert w.getframerate() == 48000 and w.getnframes() == 25 * 960
     assert [m.display_name for m in ch.members] == ["you"]
+
+
+def test_a_failed_player_is_reported_and_not_restarted(monkeypatch):
+    from standalone import speaker
+    from types import SimpleNamespace
+    import pytest
+
+    monkeypatch.setattr(speaker, "player_command", lambda: [sys.executable, "-c", "raise SystemExit(5)"])
+    vc = speaker.SpeakerVoice(speaker.SpeakerChannel())
+    frames = iter([bytes(speaker.FRAME_BYTES)] * 10 + [b""])
+    source = SimpleNamespace(read=lambda: next(frames))
+    done = []
+    vc.play(source, after=done.append)
+    vc._thread.join(5)
+    assert len(done) == 1 and done[0] is not None and done[0] is vc.error
+    with pytest.raises(RuntimeError):
+        vc.play(source)
+
+
+def test_audition_forwards_genre_and_returns_measurement_errors(monkeypatch):
+    from tools.maintenance import audition_tracks
+    import kaiastrudel
+
+    args = []
+    monkeypatch.setattr(audition_tracks, "run", lambda a: args.append(a) or 1)
+    monkeypatch.setattr(sys, "argv", ["kaiastrudel", "audition", "--calibrate", "techno"])
+    assert kaiastrudel.main() == 1
+    assert args[0].name == "techno" and args[0].calibrate
+
+
+def test_invalid_play_options_fail_before_startup(monkeypatch):
+    import pytest
+    import kaiastrudel
+
+    for option, value in [("--minutes", "nan"), ("--minutes", "0"), ("--minutes", "-2"),
+                          ("--minutes", "inf"), ("--mood", "wried")]:
+        monkeypatch.setattr(sys, "argv", ["kaiastrudel", "play", option, value])
+        with pytest.raises(SystemExit) as error:
+            kaiastrudel.main()
+        assert error.value.code == 2
+
+
+def test_a_malformed_local_config_is_not_silently_ignored(tmp_path):
+    from utils.infrastructure.system.yaml_config import _read
+    import pytest
+
+    local = tmp_path / "local.yaml"
+    for text in ("false", "0", "[]", "music: ["):
+        local.write_text(text)
+        with pytest.raises(ValueError, match="local.yaml"):
+            _read(local)
+    local.write_text("# no settings yet")
+    assert _read(local) == {}

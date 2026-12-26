@@ -2,7 +2,7 @@
 # (config/default_config.yaml), so the same keys mean the same things on both sides.
 # Put your own settings in config/local.yaml (git-ignored); it overrides this file.
 #
-# Kaiacord-only keys kept for parity but unused here: max_concurrent_sessions, the
+# Kaiacord-only keys kept for parity include enabled, default_genre, max_concurrent_sessions, the
 # records_* and library/dj_dashboard keys (KaiaBooth uses those).
 
 kaia:
@@ -14,8 +14,7 @@ kaia:
 music:
   enabled: true
 
-  # Which genre `!music on` starts with when none is named. One of:
-  # ambient, berlinschool, drumnbass, dub, house, lofi, synthwave, techno, trance
+  # Fallback for Kaiacord if its mood lookup fails. Run kaiastrudel.py genres to list choices.
   default_genre: ambient
 
   # One stream at a time. Each session is a browser plus an ffmpeg capture.
@@ -23,9 +22,8 @@ music:
 
   # Show the Strudel editor window instead of parking it off-screen. The window
   # is the real Strudel REPL: it shows the running code, highlights whichever
-  # pattern is sounding, draws the scope and piano roll, and exposes slider()
-  # controls a human can ride mid-set. Hiding it changes nothing audible — she
-  # narrates every move to the log either way.
+  # pattern is sounding, and shows the section, tempo, scope and part masks.
+  # Hiding it changes nothing audible.
   show_window: true
 
   # How long to hold the performance while somebody is typing in the editor.
@@ -34,10 +32,9 @@ music:
   # otherwise freeze the set on one state.
   human_edit_grace_seconds: 180
 
-  # Loop the capture sink back to this machine's speakers so a human at the
-  # console can hear what is being broadcast. The null sink has no output
-  # attached, so with this off the local machine is silent while Discord hears
-  # the set.
+  # Kaiacord can monitor a Discord stream on the local speakers. KaiaStrudel
+  # already plays there, so enabling loopback can double the sound. The --out
+  # option always disables loopback.
   monitor_on_speakers: false
 
   # How long to let the first section come up before Discord starts pulling

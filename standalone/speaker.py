@@ -81,6 +81,7 @@ class SpeakerVoice:
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._connected = True
+        self.error: Exception | None = None
         self.frames = 0                      # frames played, for status lines and tests
 
     # ── what the sessions call ──
@@ -96,6 +97,8 @@ class SpeakerVoice:
     def play(self, source, *, after: Optional[Callable] = None, signal_type: str = "music", **_) -> None:
         if self.is_playing():
             raise RuntimeError("Already playing audio.")
+        if self.error:
+            raise RuntimeError(str(self.error)) from self.error
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, args=(source, after), daemon=True, name="speaker")
         self._thread.start()
@@ -124,15 +127,17 @@ class SpeakerVoice:
                 frame = source.read()
                 if not frame:
                     break
-                if not sink.write(frame):
-                    # No audio player could take it: keep time so the source is paced.
-                    time.sleep(0.02)
+                sink.write(frame)
                 self.frames += 1
         except Exception as e:                  # what discord.py hands to after()
             error = e
         finally:
             if sink:
-                sink.close()
+                try:
+                    sink.close()
+                except Exception as exc:
+                    error = error or exc
+            self.error = error
             if after:
                 try:
                     after(error)
@@ -148,23 +153,25 @@ class _ProcessSink:
                                "ALSA (aplay) or ffmpeg (ffplay)")
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def write(self, frame: bytes) -> bool:
-        try:
-            self.proc.stdin.write(frame)
-            return True
-        except (BrokenPipeError, ValueError):
-            return False
+    def write(self, frame: bytes) -> None:
+        self.proc.stdin.write(frame)
 
     def close(self) -> None:
+        error = None
         try:
             self.proc.stdin.close()
-        except Exception:
-            pass
+        except OSError as exc:
+            error = exc
         try:
-            self.proc.wait(timeout=3)
+            status = self.proc.wait(timeout=3)
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()
+            raise RuntimeError("audio player did not finish") from None
+        if status:
+            raise RuntimeError(f"{self.proc.args[0]} exited with status {status}")
+        if error:
+            raise error
 
 
 class _WavSink:
@@ -178,13 +185,12 @@ class _WavSink:
         self.w.setframerate(RATE)
         self.t = time.monotonic()
 
-    def write(self, frame: bytes) -> bool:
+    def write(self, frame: bytes) -> None:
         self.w.writeframes(frame)
         self.t += 0.02
         delay = self.t - time.monotonic()
         if delay > 0:
             time.sleep(delay)
-        return True
 
     def close(self) -> None:
         self.w.close()
