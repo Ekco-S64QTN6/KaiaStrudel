@@ -28,6 +28,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -62,7 +63,7 @@ def _expand(m: dict, root: Path) -> set[str]:
 
 def _states(m: dict, lock: dict, up: Path) -> dict[str, str]:
     """path -> same | local | upstream | conflict | new-upstream | new-local | gone-upstream | gone-local"""
-    paths = _expand(m, HERE) | _expand(m, up) | set(lock)
+    paths = _expand(m, HERE) | _expand(m, up)
     out = {}
     for p in sorted(paths):
         here, there, base = _sha(HERE / p), _sha(up / p), lock.get(p)
@@ -71,9 +72,9 @@ def _states(m: dict, lock: dict, up: Path) -> dict[str, str]:
         elif base is None:
             out[p] = "new-upstream" if here is None else "new-local" if there is None else "conflict"
         elif here is None:
-            out[p] = "gone-local"
+            out[p] = "gone-local" if there == base else "conflict"
         elif there is None:
-            out[p] = "gone-upstream"
+            out[p] = "gone-upstream" if here == base else "conflict"
         elif here == base:
             out[p] = "upstream"
         elif there == base:
@@ -85,11 +86,18 @@ def _states(m: dict, lock: dict, up: Path) -> dict[str, str]:
 
 def _copy(src: Path, dst: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src, dst)
+    with tempfile.NamedTemporaryFile(dir=dst.parent, delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        shutil.copy2(src, tmp)
+        tmp.replace(dst)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _save_lock(lock: dict) -> None:
-    LOCK.write_text(json.dumps(dict(sorted(lock.items())), indent=1) + "\n", encoding="utf-8")
+    from utils.core.atomic_write import write_atomic
+    write_atomic(LOCK, json.dumps(dict(sorted(lock.items())), indent=1) + "\n")
 
 
 def main() -> int:
@@ -100,10 +108,13 @@ def main() -> int:
     a = ap.parse_args()
     m, lock, up = _load()
     states = _states(m, lock, up)
+    if a.force and not a.paths:
+        ap.error("--force requires explicit paths")
     if a.paths:
+        unknown = set(a.paths) - states.keys()
+        if unknown:
+            ap.error(f"not shared paths: {' '.join(sorted(unknown))}")
         states = {p: s for p, s in states.items() if p in a.paths}
-        if not states:
-            sys.exit(f"not shared paths: {' '.join(a.paths)}")
 
     if a.command == "status":
         changed = {p: s for p, s in states.items() if s not in ("same", "gone")}
@@ -124,17 +135,18 @@ def main() -> int:
     mine = ("upstream", "new-upstream") if pull else ("local", "new-local")
     copied, conflicts, removed = [], [], []
     for p, s in states.items():
-        if s in mine or (a.force and a.paths and s in ("conflict", "upstream", "local", "new-upstream", "new-local")):
-            if (src / p).is_file():
-                _copy(src / p, dst / p)
-                lock[p] = _sha(src / p)
-                copied.append(p)
-        elif s == ("gone-upstream" if pull else "gone-local"):
-            # Deleted on the source side and unchanged here since the last sync: delete here too.
-            # A push never deletes in Kaiacord unless the path is named with --force.
-            if not pull and not (a.force and p in a.paths):
+        forced = a.force and p in a.paths
+        if s in mine or (forced and s != "same" and (src / p).is_file()):
+            _copy(src / p, dst / p)
+            lock[p] = _sha(dst / p)
+            copied.append(p)
+        elif s == ("gone-upstream" if pull else "gone-local") or (
+                forced and s == "conflict" and not (src / p).exists()):
+            # Propagate a deletion only when the destination is unchanged
+            # or the operator explicitly resolved a delete/edit conflict.
+            if not pull and not forced:
                 print(f"skipped  {p}  (deleted here; to delete it in Kaiacord too: push --force {p})")
-            elif _sha(dst / p) == lock.get(p):
+            elif forced or _sha(dst / p) == lock.get(p):
                 (dst / p).unlink()
                 lock.pop(p, None)
                 removed.append(p)
@@ -144,6 +156,8 @@ def main() -> int:
             lock[p] = _sha(src / p)
         elif s == "conflict":
             conflicts.append(p)
+    if not a.paths:
+        lock = {p: digest for p, digest in lock.items() if p in states}
     _save_lock(lock)
     if pull:
         # Read-only references: Kaiacord's rules for this code, kept current on every pull.
